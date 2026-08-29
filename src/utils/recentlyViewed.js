@@ -54,17 +54,16 @@ export function trackProductView(product) {
 }
 
 export function getRecentlyViewedProducts(limit = MAX_ITEMS) {
-  return readItems()
+  return [...readItems()]
     .sort((a, b) => (b.viewedAt || 0) - (a.viewedAt || 0))
     .slice(0, limit);
 }
 
 export function subscribeRecentlyViewed(callback) {
-  const handler = () => callback(getRecentlyViewedProducts());
-  window.addEventListener(UPDATE_EVENT, handler);
-  window.addEventListener('storage', handler);
+  window.addEventListener(UPDATE_EVENT, callback);
+  window.addEventListener('storage', callback);
   return () => {
-    window.removeEventListener(UPDATE_EVENT, handler);
-    window.removeEventListener('storage', handler);
+    window.removeEventListener(UPDATE_EVENT, callback);
+    window.removeEventListener('storage', callback);
   };
 }

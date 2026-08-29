@@ -137,7 +137,7 @@ export default function AdminMarketing() {
   return (
     <div className="admin-page admin-marketing-page">
       <AdminPageHeader
-        title="Email marketing"
+        title="Marketing"
         subtitle="Gửi email Flash Sale tới khách đã liên kết và xác minh email thật (Bảo mật tài khoản)."
         actions={(
           <span className={`admin-marketing-status ${mailConfigured && mailVerified ? 'is-ready' : 'is-pending'}`}>

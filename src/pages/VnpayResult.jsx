@@ -6,7 +6,9 @@ import { apiFetch } from '../config/api';
 import OrderSuccessResult from '../components/OrderSuccessResult';
 
 /**
- * Landing page after VNPAY redirects back to the storefront (via API redirect).
+ * Trang kết quả sau khi VNPAY redirect về TechPhone.
+ * URL: /checkout/vnpay-result?success=1&orderId=...
+ * (Backend redirect từ GET /api/payments/vnpay/return)
  */
 export default function VnpayResult() {
   const [params] = useSearchParams();
@@ -62,6 +64,7 @@ export default function VnpayResult() {
     };
   }, [orderId, success, fetchOrder, clearCart]);
 
+  /** Gọi API tạo lại link VNPAY khi thanh toán thất bại — POST /api/orders/:id/vnpay/retry-payment */
   const retryVnpay = async () => {
     setActionError(null);
     const request = { method: 'POST' };

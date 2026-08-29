@@ -204,6 +204,7 @@ export default function Checkout() {
         ? await authFetch('/api/orders', orderRequest)
         : await apiFetch('/api/orders', orderRequest);
 
+      // Nếu chọn VNPAY, backend trả paymentUrl → chuyển sang cổng thanh toán VNPAY
       if (payload?.paymentUrl) {
         rotateOrderIdempotencyKey();
         if (isAuthenticated && shippingInfo.phone && !user?.phone) {

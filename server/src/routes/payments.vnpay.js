@@ -7,6 +7,7 @@ const router = express.Router();
 
 const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 
+/** Chuyển hướng trình duyệt khách về trang kết quả trên frontend React */
 function redirectWithStatus(res, { success, orderId, message }) {
   const u = new URL(`${clientOrigin}/checkout/vnpay-result`);
   u.searchParams.set('success', success ? '1' : '0');
@@ -16,7 +17,10 @@ function redirectWithStatus(res, { success, orderId, message }) {
 }
 
 /**
- * @returns {{ ok: boolean, order?: import('mongoose').Document, paid?: boolean, reason?: string, code?: string }}
+ * Xử lý kết quả thanh toán từ VNPAY (dùng chung cho Return URL và IPN).
+ * - Kiểm tra chữ ký đã làm ở route handler
+ * - So khớp số tiền vnp_Amount với order.total
+ * - Cập nhật trạng thái đơn qua VnpayPaymentStrategy
  */
 async function processVnpayQuery(query) {
   const orderId = String(query.vnp_TxnRef || '').trim();
@@ -39,6 +43,7 @@ async function processVnpayQuery(query) {
 
   const vnpayStrategy = getPaymentStrategy('vnpay');
 
+  // responseCode "00" = thanh toán thành công
   if (responseCode === '00') {
     const result = await vnpayStrategy.applyPaymentSuccess(order);
     if (!result.ok && result.reason === 'INVALID_SYSTEM_TRANSITION') {
@@ -52,6 +57,11 @@ async function processVnpayQuery(query) {
   return { ok: true, order, paid: false, code: responseCode };
 }
 
+/**
+ * Return URL — VNPAY redirect trình duyệt khách về đây.
+ * Tương đương PaymentCallback() trong VnpayController.cs (tutorial ASP.NET).
+ * Route đăng ký: GET /api/payments/vnpay/return
+ */
 router.get('/return', async (req, res) => {
   try {
     if (!isVnpayConfigured()) {
@@ -79,7 +89,10 @@ router.get('/return', async (req, res) => {
 });
 
 /**
- * VNPAY IPN (server-to-server).
+ * IPN (Instant Payment Notification) — VNPAY gọi server-to-server.
+ * Tương đương VnpayIpn() trong VnpayController.cs.
+ * Route đăng ký: GET /api/payments/vnpay/ipn
+ * Trả JSON { RspCode, Message } theo chuẩn VNPAY.
  */
 router.get('/ipn', async (req, res) => {
   try {

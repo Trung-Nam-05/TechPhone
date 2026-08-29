@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { Eye, EyeOff, Lock, LogIn, UserRound } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import AuthLayout from '../components/AuthLayout';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 
@@ -11,6 +13,7 @@ export default function Login() {
 
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const redirectPath = location.state?.from || '/';
 
@@ -25,59 +28,84 @@ export default function Login() {
   };
 
   return (
-    <div className="container" style={{ maxWidth: 520, paddingTop: 28, paddingBottom: 28 }}>
-      <div className="card" style={{ padding: 20 }}>
-        <h1 style={{ fontSize: 28, marginBottom: 16 }}>{t('login.title')}</h1>
-        <form onSubmit={handleSubmit}>
-          <div className="mb-4">
-            <label className="block text-sm font-medium mb-1">Tên đăng nhập hoặc email</label>
+    <AuthLayout
+      variant="login"
+      title={t('login.title')}
+      subtitle="Nhập thông tin tài khoản để tiếp tục mua sắm tại TechPhone."
+      footer={(
+        <>
+          {t('login.noAccount')}{' '}
+          <Link to="/register">{t('login.register')}</Link>
+        </>
+      )}
+    >
+      <form className="tp-auth-form" onSubmit={handleSubmit}>
+        <div className="tp-auth-field">
+          <label htmlFor="login-id">Tên đăng nhập hoặc email</label>
+          <div className="tp-auth-input-wrap">
+            <UserRound size={18} className="tp-auth-input-icon" />
             <input
+              id="login-id"
               type="text"
-              className="input"
+              className="tp-auth-input"
               data-testid="login-email"
               value={loginId}
               onChange={(event) => setLoginId(event.target.value)}
-              placeholder="username hoặc email@example.com"
+              autoComplete="username"
               required
             />
           </div>
-          <div className="mb-4">
-            <label className="block text-sm font-medium mb-1">{t('login.password')}</label>
+        </div>
+
+        <div className="tp-auth-field">
+          <label htmlFor="login-password">{t('login.password')}</label>
+          <div className="tp-auth-input-wrap">
+            <Lock size={18} className="tp-auth-input-icon" />
             <input
-              type="password"
-              className="input"
+              id="login-password"
+              type={showPassword ? 'text' : 'password'}
+              className="tp-auth-input"
               data-testid="login-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="••••••••"
+              autoComplete="current-password"
               required
             />
+            <button
+              type="button"
+              className="tp-auth-input-toggle"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
           </div>
-          <p className="text-sm" style={{ marginBottom: 12 }}>
-            <Link to="/forgot-password">Quên mật khẩu?</Link>
-          </p>
-          {error && (
-            <p className="text-sm mb-4" style={{ color: '#dc2626' }} data-testid="login-error">
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            className="btn btn-primary"
-            style={{ width: '100%' }}
-            disabled={loading}
-            data-testid="login-submit"
-          >
-            {loading ? t('login.submitting') : t('login.submit')}
-          </button>
-        </form>
-        <p className="text-sm text-muted" style={{ marginTop: 12 }}>
-          {t('login.noAccount')}{' '}
-          <Link to="/register" className="text-primary">
-            {t('login.register')}
+        </div>
+
+        <div className="tp-auth-row">
+          <span />
+          <Link to="/forgot-password" className="tp-auth-link">
+            Quên mật khẩu?
           </Link>
-        </p>
-      </div>
-    </div>
+        </div>
+
+        {error && (
+          <div className="tp-auth-alert is-error" data-testid="login-error">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          className="tp-auth-submit"
+          disabled={loading}
+          data-testid="login-submit"
+        >
+          <LogIn size={18} />
+          {loading ? t('login.submitting') : t('login.submit')}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }

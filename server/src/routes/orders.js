@@ -267,7 +267,7 @@ router.post('/', async (req, res, next) => {
       );
       createdOrder = order;
     });
-
+//tao don hang thanh toan VNPAY
     const postCreatePayload = await paymentStrategy.buildPostCreatePayload(createdOrder, { clientIp });
     if (postCreatePayload.paymentUrlError) {
       return res.status(500).json({
