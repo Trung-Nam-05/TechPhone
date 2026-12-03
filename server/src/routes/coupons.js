@@ -2,6 +2,7 @@ import express from 'express';
 import Cart from '../models/Cart.js';
 import { getOwnershipFilter, getOwnershipForWrite } from '../utils/ownership.js';
 import { calculatePricing, PricingError } from '../services/pricing.js';
+import { getEffectivePriceMap } from '../services/flashSale.js';
 
 const router = express.Router();
 
@@ -19,9 +20,10 @@ router.post('/preview', async (req, res, next) => {
     }
 
     const couponCodes = Array.isArray(req.body?.couponCodes) ? req.body.couponCodes : [];
+    const priceMap = await getEffectivePriceMap(cart.items.map((item) => item.product));
     const lineItems = cart.items.map((item) => ({
       quantity: item.quantity,
-      price: item.product?.price || 0,
+      price: item.product ? (priceMap.get(String(item.product._id)) ?? item.product.price ?? 0) : 0,
     }));
     const pricing = await calculatePricing({
       lineItems,

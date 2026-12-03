@@ -65,6 +65,10 @@ function validateCouponBody(body, { partial = false } = {}) {
     }
   }
 
+  if (body.categoryKey !== undefined) {
+    data.categoryKey = String(body.categoryKey || '').trim().toLowerCase();
+  }
+
   if (body.minOrderValue !== undefined) {
     const minOrderValue = Number(body.minOrderValue || 0);
     if (!Number.isFinite(minOrderValue) || minOrderValue < 0) {

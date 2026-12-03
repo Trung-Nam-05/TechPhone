@@ -5,7 +5,7 @@ import { useCart } from '../context/CartContext';
 import { apiFetch, getOrderIdempotencyKey, rotateOrderIdempotencyKey } from '../config/api';
 import { useAnalytics } from '../context/AnalyticsContext';
 import { useAuth } from '../context/AuthContext';
-import { calculateCouponPricing, getStoredSelectedCouponIds } from '../data/coupons';
+import { calculateCouponPricing, getStoredSelectedCouponIds, saveSelectedCouponIds } from '../data/coupons';
 import OrderSuccessResult from '../components/OrderSuccessResult';
 import PendingVnpayBanner from '../components/PendingVnpayBanner';
 import GhnAddressSelector from '../components/GhnAddressSelector';
@@ -117,15 +117,43 @@ export default function Checkout() {
     };
   }, [authFetch, isAuthenticated]);
 
-  const shippingFee = 0;
-  const { selectedCoupons, totalDiscount } = useMemo(
+  const { selectedCoupons } = useMemo(
     () => calculateCouponPricing(cartItems, cartTotal, selectedCouponIds),
     [cartItems, cartTotal, selectedCouponIds],
   );
-  const productDiscount = 0;
-  const voucherDiscount = totalDiscount;
-  const totalPromotion = productDiscount + voucherDiscount;
-  const totalAmount = Math.max(cartTotal + shippingFee - totalPromotion, 0);
+
+  // Báo giá do server tính (giá flash sale, phí ship, coupon) — đúng số sẽ bị thu khi đặt đơn.
+  const [quote, setQuote] = useState(null);
+  const cartSignature = cartItems.map((item) => `${item.id}x${item.quantity}`).join(',');
+  useEffect(() => {
+    if (cartItems.length === 0) {
+      setQuote(null);
+      return undefined;
+    }
+    let cancelled = false;
+    const loadQuote = async () => {
+      try {
+        const payload = isAuthenticated ? await authFetch('/api/cart') : await apiFetch('/api/cart');
+        if (!cancelled) setQuote(payload);
+      } catch {
+        if (!cancelled) setQuote(null);
+      }
+    };
+    loadQuote();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartSignature, isAuthenticated, authFetch]);
+
+  const subtotal = quote?.subtotal ?? cartTotal;
+  const productDiscount = quote?.productDiscountTotal ?? 0;
+  const voucherDiscount = quote?.couponDiscountTotal ?? 0;
+  const totalPromotion = voucherDiscount;
+  const shippingFee = quote
+    ? Math.max((quote.shippingFee || 0) - (quote.shippingDiscountTotal || 0), 0)
+    : null;
+  const totalAmount = quote?.total ?? cartTotal;
   const selectedPayment = resolvePaymentUiStrategy(selectedPaymentKey);
   const isDemoPaymentBlocked = selectedPayment.comingSoon === true;
 
@@ -183,7 +211,7 @@ export default function Checkout() {
           cartTotal,
           paymentOption: selectedPayment.key,
           couponCount: selectedCoupons.length,
-          couponDiscount: totalDiscount,
+          couponDiscount: voucherDiscount,
         },
       });
 
@@ -207,6 +235,7 @@ export default function Checkout() {
       // Nếu chọn VNPAY, backend trả paymentUrl → chuyển sang cổng thanh toán VNPAY
       if (payload?.paymentUrl) {
         rotateOrderIdempotencyKey();
+        saveSelectedCouponIds([]);
         if (isAuthenticated && shippingInfo.phone && !user?.phone) {
           updateProfile({ phone: shippingInfo.phone }).catch(() => {});
         }
@@ -216,6 +245,7 @@ export default function Checkout() {
 
       clearCart();
       rotateOrderIdempotencyKey();
+      saveSelectedCouponIds([]);
       setCreatedOrder(payload?.order || null);
       setIsSuccess(true);
 
@@ -520,7 +550,7 @@ export default function Checkout() {
               <h3>Thông tin đơn hàng</h3>
               <p>
                 <span>Tổng tiền</span>
-                <strong>{cartTotal.toLocaleString('vi-VN')}đ</strong>
+                <strong>{subtotal.toLocaleString('vi-VN')}đ</strong>
               </p>
               <p>
                 <span>Tổng khuyến mãi</span>
@@ -534,9 +564,14 @@ export default function Checkout() {
                 <span>Voucher</span>
                 <strong>{voucherDiscount.toLocaleString('vi-VN')}đ</strong>
               </p>
+              {quote?.couponWarning ? (
+                <p className="tp-checkout-error">Ưu đãi không còn áp dụng: {quote.couponWarning}</p>
+              ) : null}
               <p>
                 <span>Phí vận chuyển</span>
-                <strong>Miễn phí</strong>
+                <strong>
+                  {shippingFee === null ? 'Tính khi đặt hàng' : shippingFee === 0 ? 'Miễn phí' : shippingFee.toLocaleString('vi-VN') + 'đ'}
+                </strong>
               </p>
               <p className="tp-checkout-pay">
                 <span>Cần thanh toán</span>

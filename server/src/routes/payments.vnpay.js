@@ -49,8 +49,12 @@ async function processVnpayQuery(query) {
     if (!result.ok && result.reason === 'INVALID_SYSTEM_TRANSITION') {
       return { ok: false, reason: 'invalid_transition' };
     }
-    const fresh = await Order.findById(orderId);
-    return { ok: true, order: fresh || order, paid: true };
+    const fresh = (await Order.findById(orderId)) || order;
+    if (fresh.status === 'cancelled') {
+      // Đã thu tiền nhưng đơn huỷ: IPN vẫn phải trả 00 (đã ghi nhận), còn khách thấy thông báo hoàn tiền.
+      return { ok: true, order: fresh, paid: true, refundRequired: true };
+    }
+    return { ok: true, order: fresh, paid: true };
   }
 
   await vnpayStrategy.applyPaymentFailure(order, responseCode);
@@ -77,6 +81,13 @@ router.get('/return', async (req, res) => {
 
     if (!result.ok) {
       return redirectWithStatus(res, { success: false, orderId, message: result.reason });
+    }
+    if (result.refundRequired) {
+      return redirectWithStatus(res, {
+        success: false,
+        orderId,
+        message: 'Đơn hàng đã bị huỷ trước khi thanh toán xong. Vui lòng liên hệ TechPhone để được hoàn tiền.',
+      });
     }
     if (result.paid) {
       return redirectWithStatus(res, { success: true, orderId });

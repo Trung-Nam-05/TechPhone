@@ -7,6 +7,8 @@ const couponSchema = new mongoose.Schema(
     scope: { type: String, enum: ['product', 'shipping'], required: true, index: true },
     discountType: { type: String, enum: ['percentage', 'fixed'], default: 'percentage' },
     discountValue: { type: Number, required: true, min: 0 },
+    // Nếu có: mã chỉ áp dụng cho sản phẩm thuộc ngành hàng này (minOrderValue + mức giảm tính trên tổng ngành hàng).
+    categoryKey: { type: String, default: '', trim: true, lowercase: true },
     minOrderValue: { type: Number, default: 0, min: 0 },
     maxDiscountValue: { type: Number, default: null, min: 0 },
     startsAt: { type: Date, default: null, index: true },

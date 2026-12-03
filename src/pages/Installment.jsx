@@ -5,7 +5,7 @@ import { useCart } from '../context/CartContext';
 import { apiFetch, getOrderIdempotencyKey, rotateOrderIdempotencyKey } from '../config/api';
 import { useAnalytics } from '../context/AnalyticsContext';
 import { useAuth } from '../context/AuthContext';
-import { calculateCouponPricing, getStoredSelectedCouponIds } from '../data/coupons';
+import { calculateCouponPricing, getStoredSelectedCouponIds, saveSelectedCouponIds } from '../data/coupons';
 import './Installment.css';
 
 const PROVIDERS = [
@@ -167,6 +167,7 @@ export default function Installment() {
 
       clearCart();
       rotateOrderIdempotencyKey();
+      saveSelectedCouponIds([]);
       setSuccessOrderId(payload?.order?._id || '');
 
       await track('purchase', {

@@ -1,9 +1,11 @@
 export const COUPON_STORAGE_KEY = 'techphone-selected-coupons';
-export const MAX_PRICE_COUPONS = 2;
+// Server chỉ cho 1 mã giảm giá sản phẩm / đơn (xem services/pricing.js) → chọn mã mới sẽ thay mã cũ.
+export const MAX_PRICE_COUPONS = 1;
 
 export const COUPON_ITEMS = [
   {
     id: 'cp-1',
+    code: 'DIENMAY300K',
     title: 'Giảm 300.000đ cho đơn Điện máy',
     subtitle: 'Áp dụng khi tổng sản phẩm Điện máy từ 6.000.000đ',
     amount: 300000,
@@ -12,6 +14,7 @@ export const COUPON_ITEMS = [
   },
   {
     id: 'cp-2',
+    code: 'PHUKIEN100K',
     title: 'Giảm 100.000đ cho đơn Phụ kiện',
     subtitle: 'Áp dụng khi tổng sản phẩm Phụ kiện từ 1.500.000đ',
     amount: 100000,
@@ -20,6 +23,7 @@ export const COUPON_ITEMS = [
   },
   {
     id: 'cp-3',
+    code: 'GIAM50K',
     title: 'Giảm 50.000đ cho đơn từ 2.000.000đ',
     subtitle: 'Mã theo tổng giá trị đơn hàng',
     amount: 50000,
@@ -59,6 +63,12 @@ function parseStoredIds(raw) {
 export function getStoredSelectedCouponIds() {
   if (typeof window === 'undefined') return [];
   return parseStoredIds(window.localStorage.getItem(COUPON_STORAGE_KEY));
+}
+
+/** Mã coupon server tương ứng các ưu đãi đã chọn (chỉ những ưu đãi có giảm giá thật). */
+export function getStoredSelectedCouponCodes() {
+  const selected = new Set(getStoredSelectedCouponIds());
+  return COUPON_ITEMS.filter((item) => item.code && selected.has(item.id)).map((item) => item.code);
 }
 
 export function saveSelectedCouponIds(ids) {

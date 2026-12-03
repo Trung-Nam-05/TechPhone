@@ -4,7 +4,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import {
   COUPON_ITEMS,
-  MAX_PRICE_COUPONS,
   calculateCouponPricing,
   getStoredSelectedCouponIds,
   getCouponEligibility,
@@ -19,7 +18,7 @@ function formatCurrency(value) {
 export default function Coupon() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { cartItems, cartTotal } = useCart();
+  const { cartItems, cartTotal, syncCartNow } = useCart();
   const [selectedIds, setSelectedIds] = useState(() => getStoredSelectedCouponIds());
   const [expanded, setExpanded] = useState(false);
 
@@ -36,21 +35,25 @@ export default function Coupon() {
       const hasId = prev.includes(id);
       if (hasId) return prev.filter((item) => item !== id);
 
-      const selectedCouponCount = prev
-        .map((couponId) => COUPON_ITEMS.find((item) => item.id === couponId))
-        .filter((item) => item?.amount > 0).length;
       const nextCoupon = COUPON_ITEMS.find((item) => item.id === id);
-
-      if (nextCoupon?.amount > 0 && selectedCouponCount >= MAX_PRICE_COUPONS) {
-        return prev;
+      if (nextCoupon?.amount > 0) {
+        // Mỗi đơn chỉ 1 mã giảm giá: chọn mã mới thì thay mã giảm giá cũ.
+        const kept = prev.filter((couponId) => !(COUPON_ITEMS.find((item) => item.id === couponId)?.amount > 0));
+        return [...kept, id];
       }
 
       return [...prev, id];
     });
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     saveSelectedCouponIds(selectedIds);
+    // Đẩy mã đã chọn lên server để giỏ hàng/đơn hàng áp dụng giảm giá thật.
+    try {
+      await syncCartNow();
+    } catch {
+      /* Checkout sẽ đồng bộ lại trước khi đặt đơn. */
+    }
     if (returnTo === '/installment') {
       navigate(providerParam ? `/installment?provider=${providerParam}` : '/installment');
       return;

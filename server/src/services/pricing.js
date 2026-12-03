@@ -42,6 +42,12 @@ function checkCouponAvailability(coupon, subtotal, nowDate) {
   if (coupon.endsAt && coupon.endsAt < nowDate) {
     throw new PricingError('COUPON_EXPIRED', `Ma ${coupon.code} da het han.`);
   }
+  if (coupon.categoryKey && subtotal <= 0) {
+    throw new PricingError(
+      'COUPON_CATEGORY_NOT_MATCHED',
+      'Ma ' + coupon.code + ' chi ap dung cho san pham thuoc nganh hang ' + coupon.categoryKey + '.',
+    );
+  }
   if (coupon.minOrderValue > subtotal) {
     throw new PricingError(
       'COUPON_MIN_ORDER_NOT_MET',
@@ -96,6 +102,14 @@ function buildSubtotal(lineItems = []) {
   }, 0);
 }
 
+/** Tổng tiền dùng để xét điều kiện + tính mức giảm: cả đơn, hoặc riêng ngành hàng nếu mã giới hạn ngành. */
+function resolveCouponBase(coupon, lineItems, subtotal) {
+  if (!coupon.categoryKey) return subtotal;
+  return lineItems
+    .filter((item) => item.category === coupon.categoryKey)
+    .reduce((sum, item) => sum + Math.max(Number(item.quantity || 0), 0) * Math.max(Number(item.price || 0), 0), 0);
+}
+
 export async function calculatePricing({
   lineItems = [],
   couponCodes = [],
@@ -111,13 +125,13 @@ export async function calculatePricing({
 
   const nowDate = new Date();
   for (const coupon of couponDocs) {
-    checkCouponAvailability(coupon, subtotal, nowDate);
+    checkCouponAvailability(coupon, resolveCouponBase(coupon, lineItems, subtotal), nowDate);
   }
 
   const productCoupon = couponDocs.find((coupon) => coupon.scope === 'product') || null;
   const shippingCoupon = couponDocs.find((coupon) => coupon.scope === 'shipping') || null;
 
-  const productDiscountTotal = productCoupon ? calculateCouponAmount(productCoupon, subtotal) : 0;
+  const productDiscountTotal = productCoupon ? calculateCouponAmount(productCoupon, resolveCouponBase(productCoupon, lineItems, subtotal)) : 0;
   const shippingDiscountTotal = shippingCoupon ? calculateCouponAmount(shippingCoupon, shippingFee) : 0;
   const couponDiscountTotal = productDiscountTotal + shippingDiscountTotal;
   const total = Math.max(subtotal - productDiscountTotal + shippingFee - shippingDiscountTotal, 0);

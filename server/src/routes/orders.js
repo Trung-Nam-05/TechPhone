@@ -25,6 +25,7 @@ import { resolvePaymentStrategy, getPaymentStrategy } from '../patterns/payment/
 import { applyOrderCancellation, recordOrderEvent } from '../patterns/state/orderTransitionService.js';
 import { normalizeStreetAddress } from '../utils/shippingAddress.js';
 import { MAX_LINE_QUANTITY } from '../constants/cartLimits.js';
+import { getVnpayOrderTtlMs } from '../services/vnpayExpiry.js';
 
 const router = express.Router();
 
@@ -108,6 +109,7 @@ router.post('/', async (req, res, next) => {
       }
 
       const orderItems = [];
+      const categoryByProduct = new Map();
       for (const item of cart.items) {
         const product = item.product;
         if (!product || !product.isActive) {
@@ -175,6 +177,7 @@ router.post('/', async (req, res, next) => {
           flashSaleId = reservedSale._id;
         }
 
+        categoryByProduct.set(String(product._id), freshProduct.category?.key || '');
         orderItems.push({
           product: product._id,
           name: freshProduct.name,
@@ -202,7 +205,11 @@ router.post('/', async (req, res, next) => {
       }
 
       const pricing = await calculatePricing({
-        lineItems: orderItems.map((item) => ({ quantity: item.quantity, price: item.price })),
+        lineItems: orderItems.map((item) => ({
+          quantity: item.quantity,
+          price: item.price,
+          category: categoryByProduct.get(String(item.product)),
+        })),
         couponCodes: (cart.appliedCoupons || []).map((coupon) => coupon.code),
         session,
       });
@@ -505,6 +512,10 @@ router.post('/:id/vnpay/retry-payment', async (req, res, next) => {
     }
     if (!['pending', 'failed'].includes(order.paymentStatus)) {
       return res.status(400).json({ message: 'Trang thai thanh toan khong cho phep thu lai.' });
+    }
+
+    if (Date.now() - new Date(order.createdAt).getTime() > getVnpayOrderTtlMs()) {
+      return res.status(400).json({ message: 'Don da qua han thanh toan VNPAY. Vui long dat lai don moi.' });
     }
 
     const vnpayStrategy = getPaymentStrategy('vnpay');

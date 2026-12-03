@@ -36,6 +36,7 @@ import { startFulfillmentDemoJob } from './services/orderFulfillment.js';
 import { startGhnSyncJob } from './services/ghnSync.js';
 import { startGhnRetryJob } from './services/ghnRetry.js';
 import { startGhnDemoProgressJob } from './services/ghnDemoProgress.js';
+import { startVnpayExpiryJob } from './services/vnpayExpiry.js';
 import { isGhnConfigured, isGhnDevApi, isGhnProductionApi } from './services/ghn.js';
 import { ensureDefaultCategories } from './services/ensureCategories.js';
 import { ensureDefaultCoupons } from './services/ensureCoupons.js';
@@ -162,6 +163,7 @@ async function start() {
   await connectDatabase();
   await ensureDefaultCategories();
   await ensureDefaultCoupons();
+  startVnpayExpiryJob();
   if (process.env.GHN_ENABLED === 'true') {
     if (isGhnDevApi()) {
       console.log('[ghn] DEV mode — API test GHN, khong co shipper that.');

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useCallback } 
 import { apiFetch } from '../config/api';
 import { useAnalytics } from './AnalyticsContext';
 import { MAX_LINE_QUANTITY, MAX_LINE_QUANTITY_MESSAGE } from '../constants/cartLimits';
+import { getStoredSelectedCouponCodes } from '../data/coupons';
 
 const CartContext = createContext();
 
@@ -30,6 +31,7 @@ export function CartProvider({ children }) {
             productId: item.id,
             quantity: item.quantity,
           })),
+          couponCodes: getStoredSelectedCouponCodes(),
         }),
       });
 

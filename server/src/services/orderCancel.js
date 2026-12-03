@@ -1,13 +1,29 @@
 import Product from '../models/Product.js';
 import FlashSale from '../models/FlashSale.js';
 import InventoryMovement from '../models/InventoryMovement.js';
+import Coupon from '../models/Coupon.js';
 
 /**
- * Restore stock (and flash sale counters) after an order is cancelled.
+ * Trả lại 1 lượt dùng cho mỗi coupon đã áp vào đơn (pricing.consumeCouponsUsage đã trừ lúc tạo đơn).
+ * Gọi đúng một lần cho mỗi đơn bị huỷ; không để usedCount xuống dưới 0.
+ */
+export async function restoreCouponUsageForCancelledOrder(order, { session } = {}) {
+  const couponIds = (order.coupons || []).map((entry) => entry.coupon).filter(Boolean);
+  if (couponIds.length === 0) return;
+
+  await Coupon.updateMany(
+    { _id: { $in: couponIds }, usedCount: { $gt: 0 } },
+    { $inc: { usedCount: -1 } },
+  ).session(session || null);
+}
+
+/**
+ * Restore stock, flash sale counters and coupon usage after an order is cancelled.
  * Must run inside the same Mongo session as other order updates when applicable.
  */
 export async function restoreInventoryForCancelledOrder(order, { session, actorUserId = null, note = '' } = {}) {
   const orderId = order._id;
+  await restoreCouponUsageForCancelledOrder(order, { session });
   for (const line of order.items || []) {
     const productId = line.product;
     const qty = line.quantity || 0;

@@ -5,8 +5,27 @@ import Product from '../models/Product.js';
 import { getOwnershipFilter, getOwnershipForWrite } from '../utils/ownership.js';
 import { calculatePricing, PricingError } from '../services/pricing.js';
 import { MAX_LINE_QUANTITY } from '../constants/cartLimits.js';
+import { getEffectivePriceMap } from '../services/flashSale.js';
 
 const router = express.Router();
+
+/**
+ * Tính giá kèm coupon nhưng KHÔNG làm hỏng giỏ hàng khi coupon không còn hợp lệ
+ * (hết hạn, đổi giỏ nên không đủ điều kiện, ...): bỏ coupon và trả cảnh báo cho client.
+ */
+async function priceCartLines(lineItems, couponCodes) {
+  try {
+    return { pricing: await calculatePricing({ lineItems, couponCodes }), couponWarning: '' };
+  } catch (error) {
+    if (error instanceof PricingError && couponCodes.length > 0 && error.code.startsWith('COUPON_')) {
+      return {
+        pricing: await calculatePricing({ lineItems, couponCodes: [] }),
+        couponWarning: error.message,
+      };
+    }
+    throw error;
+  }
+}
 
 async function formatCart(cartDoc) {
   const cart = cartDoc?.toObject ? cartDoc.toObject() : cartDoc;
@@ -25,9 +44,11 @@ async function formatCart(cartDoc) {
     };
   }
 
+  // Giá theo flash sale đang chạy (khớp với giá sẽ tính khi tạo đơn).
+  const priceMap = await getEffectivePriceMap((cart.items || []).map((item) => item.product));
   const items = (cart.items || []).map((item) => {
     const product = item.product;
-    const price = product?.price || 0;
+    const price = product ? (priceMap.get(String(product._id)) ?? product.price ?? 0) : 0;
     return {
       product: product
         ? {
@@ -35,8 +56,8 @@ async function formatCart(cartDoc) {
             legacyId: product.legacyId,
             name: product.name,
             image: product.image,
-            price: product.price,
-            oldPrice: product.oldPrice,
+            price,
+            oldPrice: price < (product.price || 0) ? product.price : product.oldPrice,
             category: product.category,
             slug: product.slug,
           }
@@ -47,13 +68,14 @@ async function formatCart(cartDoc) {
   });
 
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
-  const pricing = await calculatePricing({
-    lineItems: items.map((item) => ({
+  const { pricing, couponWarning } = await priceCartLines(
+    items.map((item) => ({
       quantity: item.quantity,
       price: item.product?.price || 0,
+      category: item.product?.category?.key,
     })),
-    couponCodes: (cart.appliedCoupons || []).map((item) => item.code),
-  });
+    (cart.appliedCoupons || []).map((item) => item.code),
+  );
 
   return {
     items,
@@ -65,6 +87,7 @@ async function formatCart(cartDoc) {
     couponDiscountTotal: pricing.couponDiscountTotal,
     total: pricing.total,
     appliedCoupons: pricing.appliedCoupons,
+    couponWarning,
   };
 }
 
@@ -142,7 +165,7 @@ router.put('/', async (req, res, next) => {
     }));
 
     const productIds = dedupedItems.map((item) => item.product);
-    const existingProducts = await Product.find({ _id: { $in: productIds }, isActive: true }).select('_id stock price');
+    const existingProducts = await Product.find({ _id: { $in: productIds }, isActive: true }).select('_id stock price category').lean();
     const productMap = new Map(existingProducts.map((product) => [String(product._id), product]));
 
     for (const item of dedupedItems) {
@@ -158,13 +181,15 @@ router.put('/', async (req, res, next) => {
     }
 
     const couponCodes = Array.isArray(req.body?.couponCodes) ? req.body.couponCodes : [];
-    const pricing = await calculatePricing({
-      lineItems: dedupedItems.map((item) => ({
+    const priceMap = await getEffectivePriceMap(existingProducts);
+    const { pricing, couponWarning } = await priceCartLines(
+      dedupedItems.map((item) => ({
         quantity: item.quantity,
-        price: productMap.get(String(item.product))?.price || 0,
+        price: priceMap.get(String(item.product)) ?? productMap.get(String(item.product))?.price ?? 0,
+        category: productMap.get(String(item.product))?.category?.key,
       })),
       couponCodes,
-    });
+    );
 
     await Cart.findOneAndUpdate(
       ownership.user ? { user: ownership.user } : { sessionId: ownership.sessionId },
@@ -183,7 +208,8 @@ router.put('/', async (req, res, next) => {
     const updatedCart = await Cart.findOne(
       ownership.user ? { user: ownership.user } : { sessionId: ownership.sessionId },
     ).populate('items.product');
-    return res.json(await formatCart(updatedCart));
+    const formatted = await formatCart(updatedCart);
+    return res.json({ ...formatted, couponWarning: couponWarning || formatted.couponWarning });
   } catch (error) {
     if (error instanceof PricingError) {
       return res.status(400).json({ message: error.message, code: error.code });

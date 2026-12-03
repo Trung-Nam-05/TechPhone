@@ -65,6 +65,19 @@ export function pickBestFlashSale(sales = [], now = new Date()) {
   return null;
 }
 
+/**
+ * Giá bán thực tế (đã tính flash sale đang active) cho từng sản phẩm — cùng nguồn giá với
+ * enrichProductsWithFlashSale / POST /api/orders, để giỏ hàng, coupon preview và đơn khớp nhau.
+ * @returns {Promise<Map<string, number>>} productId → giá
+ */
+export async function getEffectivePriceMap(products = [], now = new Date()) {
+  const plain = products
+    .filter((product) => product && product._id)
+    .map((product) => ({ _id: product._id, price: Number(product.price || 0) }));
+  const enriched = await enrichProductsWithFlashSale(plain, now);
+  return new Map(enriched.map((product) => [String(product._id), Number(product.price || 0)]));
+}
+
 export async function enrichProductsWithFlashSale(products = [], now = new Date()) {
   if (!Array.isArray(products) || products.length === 0) return [];
 

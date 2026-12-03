@@ -162,6 +162,20 @@ export async function applyVnpayPaymentSuccess(order) {
 
   const previousStatus = order.status;
 
+  // Khách đã bị trừ tiền nhưng đơn đã huỷ (huỷ ngay / hết hạn) và kho đã hoàn → không xác nhận lại.
+  // Ghi nhận đã thu tiền + cờ cần hoàn tiền để admin xử lý qua cổng VNPAY.
+  if (previousStatus === 'cancelled') {
+    order.paymentStatus = 'paid';
+    await order.save();
+    await recordOrderEvent({
+      orderId: order._id,
+      fromStatus: previousStatus,
+      toStatus: previousStatus,
+      note: '[CẦN HOÀN TIỀN] VNPAY: khách đã thanh toán nhưng đơn đã bị huỷ. Hoàn tiền thủ công qua cổng VNPAY.',
+    });
+    return { ok: true, changed: true, paid: true, refundRequired: true, order, fromStatus: previousStatus };
+  }
+
   if (previousStatus === 'pending') {
     const result = await applySystemOrderTransition(order, 'confirmed', {
       note: 'VNPAY: payment successful (auto-confirmed).',
