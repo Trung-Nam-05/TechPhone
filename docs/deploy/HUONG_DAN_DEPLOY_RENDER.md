@@ -57,6 +57,16 @@ Render tự inject `RENDER_EXTERNAL_URL` — app dùng làm fallback CORS nếu 
 | `SERVE_STATIC` | `true` |
 | `NODE_ENV` | `production` |
 
+### Bảo mật & vận hành (khuyến nghị)
+
+| Key | Value |
+|-----|-------|
+| `INSTALLMENT_WEBHOOK_SECRET` | Chuỗi random dài. **Bắt buộc nếu dùng webhook trả góp** — chữ ký HMAC-SHA256 (hex) trên raw body, header `x-installment-signature`; thiếu secret thì webhook bị từ chối |
+| `VNPAY_ORDER_TTL_MINUTES` | *(tuỳ chọn, mặc định 60)* Quá hạn này đơn VNPAY chưa thanh toán sẽ tự huỷ và hoàn kho |
+| `VNPAY_EXPIRY_TICK_MS` | *(tuỳ chọn, mặc định 300000)* Chu kỳ quét đơn VNPAY quá hạn |
+
+Sau khi nâng cấp bản vá quên mật khẩu, nên xoá token reset cũ một lần: `node server/scripts/clearResetTokens.js` (dry-run, chỉ đếm), rồi thêm `--apply` để xoá.
+
 ### VNPAY (thanh toán sandbox)
 
 | Key | Value |

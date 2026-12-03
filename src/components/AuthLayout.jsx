@@ -39,14 +39,17 @@ export default function AuthLayout({ variant = 'login', title, subtitle, childre
             </div>
 
             <ul className="tp-auth-benefits">
-              {BENEFITS.map(({ icon: Icon, text }) => (
+              {BENEFITS.map(({ icon, text }) => {
+                const Icon = icon;
+                return (
                 <li key={text}>
                   <span className="tp-auth-benefit-icon">
                     <Icon size={18} />
                   </span>
                   <span>{text}</span>
                 </li>
-              ))}
+                );
+              })}
             </ul>
 
             {isRegister && (
