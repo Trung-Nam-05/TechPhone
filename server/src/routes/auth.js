@@ -19,7 +19,6 @@ import { claimSessionOwnership } from '../services/claimSessionOwnership.js';
 import {
   isMailConfigured,
   sendContactEmailVerification,
-  sendForgotPasswordVerifyEmail,
   sendPasswordResetEmail,
 } from '../services/mail.js';
 import { isDeliverableContactEmail, MSG, maskContactEmail } from '../utils/userMessages.js';
@@ -45,27 +44,25 @@ async function findUserByLoginIdentifier(identifier) {
 }
 
 async function resolveForgotPasswordUser(body) {
-  const loginRaw = String(body?.login || body?.username || '').trim().toLowerCase();
-  const emailRaw = String(body?.contactEmail || body?.email || '').trim().toLowerCase();
-  const identifier = loginRaw || emailRaw;
-
+  const identifier = String(
+    body?.login || body?.username || body?.contactEmail || body?.email || '',
+  ).trim().toLowerCase();
   if (!identifier) {
-    return { user: null, identifier: '', login: '' };
+    return { user: null, identifier: '' };
   }
+  const user = await findUserByLoginIdentifier(identifier);
+  return { user, identifier };
+}
 
-  let user = await findUserByLoginIdentifier(identifier);
-  if (user) {
-    return { user, identifier, login: user.username };
-  }
-
-  if (emailRaw && isDeliverableContactEmail(emailRaw)) {
-    user = await User.findOne({ contactEmail: emailRaw, contactEmailVerified: true });
-    if (user) {
-      return { user, identifier: emailRaw, login: user.username };
-    }
-  }
-
-  return { user: null, identifier, login: loginRaw || emailRaw };
+/** Chỉ tài khoản đang hoạt động + có email thật đã xác minh từ trước mới được nhận mail reset. */
+function canReceiveReset(user) {
+  return Boolean(
+    user
+    && user.isActive !== false
+    && user.contactEmailVerified
+    && user.contactEmail
+    && isDeliverableContactEmail(user.contactEmail),
+  );
 }
 
 async function issuePasswordReset(user, toEmail) {
@@ -310,31 +307,24 @@ router.get('/verify-email', async (req, res) => {
   return res.redirect(`${clientOrigin}/email-verified?status=success`);
 });
 
+/**
+ * Quên mật khẩu: chỉ gửi liên kết tới email ĐÃ liên kết và ĐÃ xác minh từ trước.
+ * Tuyệt đối không nhận email do người gọi cung cấp — nếu không, ai biết username
+ * cũng có thể tự "xác minh" email của mình rồi chiếm tài khoản.
+ * Phản hồi giống nhau cho tài khoản không tồn tại / chưa có email xác minh (chống dò tài khoản).
+ */
 router.post('/forgot-password/preview', async (req, res, next) => {
   try {
     const { user, identifier } = await resolveForgotPasswordUser(req.body);
     if (!identifier) {
       return res.status(400).json({ message: MSG.AUTH_FORGOT_LOGIN_REQUIRED });
     }
-    if (!user) {
-      return res.status(404).json({ message: MSG.AUTH_FORGOT_ACCOUNT_NOT_FOUND });
-    }
-    if (user.isActive === false) {
-      return res.status(403).json({ message: MSG.AUTH_ACCOUNT_DISABLED });
-    }
 
-    const hasVerifiedEmail = Boolean(
-      user.contactEmailVerified
-      && user.contactEmail
-      && isDeliverableContactEmail(user.contactEmail),
-    );
-
+    const eligible = canReceiveReset(user);
     return res.json({
-      login: user.username,
-      name: user.name,
-      hasVerifiedEmail,
-      maskedEmail: hasVerifiedEmail ? maskContactEmail(user.contactEmail) : '',
-      needsEmailInput: !hasVerifiedEmail,
+      login: eligible ? user.username : identifier,
+      hasVerifiedEmail: eligible,
+      maskedEmail: eligible ? maskContactEmail(user.contactEmail) : '',
       methods: ['email'],
     });
   } catch (error) {
@@ -345,7 +335,6 @@ router.post('/forgot-password/preview', async (req, res, next) => {
 router.post('/forgot-password', async (req, res, next) => {
   try {
     const method = String(req.body?.method || 'email').trim().toLowerCase();
-    const contactEmailInput = String(req.body?.contactEmail || req.body?.email || '').trim().toLowerCase();
     const { user, identifier } = await resolveForgotPasswordUser(req.body);
 
     if (!identifier) {
@@ -357,93 +346,17 @@ router.post('/forgot-password', async (req, res, next) => {
     if (!isMailConfigured()) {
       return res.status(503).json({ message: MSG.AUTH_MAIL_NOT_CONFIGURED });
     }
-    if (!user) {
-      return res.status(404).json({ message: MSG.AUTH_FORGOT_ACCOUNT_NOT_FOUND });
-    }
-    if (user.isActive === false) {
-      return res.status(403).json({ message: MSG.AUTH_ACCOUNT_DISABLED });
-    }
 
-    const hasVerifiedEmail = Boolean(
-      user.contactEmailVerified
-      && user.contactEmail
-      && isDeliverableContactEmail(user.contactEmail),
-    );
-
-    if (hasVerifiedEmail) {
+    if (canReceiveReset(user)) {
       await issuePasswordReset(user, user.contactEmail);
-      return res.json({
-        message: MSG.AUTH_FORGOT_SENT_MASKED(maskContactEmail(user.contactEmail)),
-        sentTo: maskContactEmail(user.contactEmail),
-      });
     }
-
-    if (!contactEmailInput || !isDeliverableContactEmail(contactEmailInput)) {
-      return res.status(400).json({
-        message: MSG.AUTH_FORGOT_EMAIL_REAL_REQUIRED,
-        needsEmailInput: true,
-      });
-    }
-
-    const taken = await User.findOne({
-      _id: { $ne: user._id },
-      contactEmail: contactEmailInput,
-      contactEmailVerified: true,
-    }).select('_id');
-    if (taken) {
-      return res.status(409).json({ message: MSG.AUTH_FORGOT_EMAIL_TAKEN });
-    }
-
-    const rawToken = randomBytes(32).toString('hex');
-    user.contactEmail = contactEmailInput;
-    user.contactEmailVerified = false;
-    user.emailVerifyTokenHash = hashOpaqueToken(rawToken);
-    user.emailVerifyExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    user.resetPasswordTokenHash = hashOpaqueToken(rawToken);
-    user.resetPasswordExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    await user.save();
-
-    const openUrl = `${apiPublic}/api/auth/forgot-password/open?token=${encodeURIComponent(rawToken)}`;
-    await sendForgotPasswordVerifyEmail({
-      to: contactEmailInput,
-      openUrl,
-      username: user.username || user.name,
-    });
-
-    return res.json({
-      message: MSG.AUTH_FORGOT_VERIFY_SENT(maskContactEmail(contactEmailInput)),
-      sentTo: maskContactEmail(contactEmailInput),
-      needsVerification: true,
-    });
+    return res.json({ message: MSG.AUTH_FORGOT_GENERIC });
   } catch (error) {
     if (error.message === 'MAIL_NOT_CONFIGURED') {
       return res.status(503).json({ message: MSG.AUTH_MAIL_NOT_CONFIGURED });
     }
     return next(error);
   }
-});
-
-router.get('/forgot-password/open', async (req, res) => {
-  const token = String(req.query.token || '').trim();
-  if (!token) {
-    return res.redirect(`${clientOrigin}/forgot-password?error=missing`);
-  }
-
-  const user = await User.findOne({
-    emailVerifyTokenHash: hashOpaqueToken(token),
-    emailVerifyExpires: { $gt: new Date() },
-  });
-
-  if (!user) {
-    return res.redirect(`${clientOrigin}/forgot-password?error=invalid`);
-  }
-
-  user.contactEmailVerified = true;
-  user.emailVerifyTokenHash = null;
-  user.emailVerifyExpires = null;
-  await user.save();
-
-  return res.redirect(`${clientOrigin}/forgot-password?token=${encodeURIComponent(token)}`);
 });
 
 router.get('/forgot-password/validate', async (req, res) => {

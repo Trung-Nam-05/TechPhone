@@ -64,7 +64,17 @@ app.use(
     credentials: false,
   }),
 );
-app.use(express.json({ limit: '512kb' }));
+app.use(
+  express.json({
+    limit: '512kb',
+    // Webhook ký HMAC trên raw body → giữ bản gốc cho riêng các route webhook.
+    verify(req, _res, buf) {
+      if (req.originalUrl.startsWith('/api/webhooks/')) {
+        req.rawBody = buf;
+      }
+    },
+  }),
+);
 app.use('/api', globalApiLimiter);
 app.use(csrfGuard);
 
@@ -89,6 +99,7 @@ app.get('/sitemap.xml', async (_req, res, next) => {
 
 app.use('/api/auth/login', authRouteLimiter);
 app.use('/api/auth/register', authRouteLimiter);
+app.use('/api/auth/forgot-password', authRouteLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/categories', categoryRoutes);

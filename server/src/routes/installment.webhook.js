@@ -1,7 +1,9 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import OrderEvent from '../models/OrderEvent.js';
 import { verifyWebhookSignature } from '../services/installment/providerAdapter.js';
+import { INSTALLMENT_STATUS } from '../utils/installment.js';
 
 const router = express.Router();
 
@@ -11,8 +13,9 @@ router.post('/provider/callback', async (req, res, next) => {
     const secret = process.env.INSTALLMENT_WEBHOOK_SECRET || '';
     const payload = req.body;
 
+    // Chữ ký tính trên RAW body (index.js lưu vào req.rawBody), không phải JSON đã parse lại.
     const isValid = verifyWebhookSignature({
-      payload: JSON.stringify(payload || {}),
+      payload: req.rawBody,
       signature,
       secret,
     });
@@ -24,6 +27,12 @@ router.post('/provider/callback', async (req, res, next) => {
     const providerStatus = String(payload?.status || '').trim();
     if (!orderId || !providerStatus) {
       return res.status(400).json({ message: 'orderId and status are required.' });
+    }
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ message: 'Invalid orderId.' });
+    }
+    if (!INSTALLMENT_STATUS.includes(providerStatus)) {
+      return res.status(400).json({ message: 'Invalid installment status.' });
     }
 
     const order = await Order.findById(orderId);

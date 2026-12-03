@@ -10,7 +10,6 @@ export default function ForgotPassword() {
   const urlError = params.get('error') || '';
 
   const [login, setLogin] = useState('');
-  const [contactEmail, setContactEmail] = useState('');
   const [preview, setPreview] = useState(null);
   const [step, setStep] = useState('login');
   const [message, setMessage] = useState(null);
@@ -74,10 +73,7 @@ export default function ForgotPassword() {
     try {
       const payload = await apiFetch('/api/auth/forgot-password/preview', {
         method: 'POST',
-        body: JSON.stringify({
-          login: identifier,
-          contactEmail: identifier.includes('@') ? identifier : undefined,
-        }),
+        body: JSON.stringify({ login: identifier }),
       });
       setPreview(payload);
       setLogin(identifier);
@@ -98,13 +94,7 @@ export default function ForgotPassword() {
       const identifier = login.trim().toLowerCase();
       const payload = await apiFetch('/api/auth/forgot-password', {
         method: 'POST',
-        body: JSON.stringify({
-          login: identifier,
-          contactEmail: preview?.needsEmailInput
-            ? contactEmail.trim()
-            : (identifier.includes('@') ? identifier : undefined),
-          method: 'email',
-        }),
+        body: JSON.stringify({ login: identifier, method: 'email' }),
       });
       setMessage(payload?.message || 'Đã gửi email hướng dẫn.');
       setStep('sent');
@@ -204,7 +194,7 @@ export default function ForgotPassword() {
         {step === 'login' && (
           <>
             <p className="text-sm text-muted" style={{ marginBottom: 16 }}>
-              Nhập tên đăng nhập hoặc email liên kết đã xác minh. Chúng tôi sẽ gửi hướng dẫn qua email.
+              Nhập tên đăng nhập hoặc email liên kết đã xác minh. Hướng dẫn chỉ được gửi tới email đã xác minh từ trước.
             </p>
             <form onSubmit={handlePreview}>
               <div className="mb-4">
@@ -242,25 +232,20 @@ export default function ForgotPassword() {
                   Gửi liên kết đặt lại mật khẩu tới: <strong>{preview.maskedEmail}</strong>
                 </p>
               ) : (
-                <div className="mb-4">
-                  <label className="block text-sm font-medium mb-1">Email thật của bạn</label>
-                  <input
-                    type="email"
-                    className="input"
-                    value={contactEmail}
-                    onChange={(e) => setContactEmail(e.target.value)}
-                    placeholder="email@gmail.com"
-                    required
-                  />
-                  <p className="text-sm text-muted" style={{ marginTop: 8 }}>
-                    Chưa liên kết email — nhập email thật để nhận liên kết xác thực và đặt mật khẩu mới.
-                  </p>
-                </div>
+                <p className="text-sm text-muted" style={{ marginBottom: 16 }}>
+                  Tài khoản này chưa liên kết email đã xác minh nên không thể tự đặt lại mật khẩu.
+                  Vui lòng liên hệ bộ phận hỗ trợ của TechPhone để được trợ giúp.
+                </p>
               )}
 
               {error && <p style={{ color: '#dc2626', marginBottom: 12 }}>{error}</p>}
-              <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
-                {loading ? 'Đang gửi...' : 'Gửi email xác thực'}
+              <button
+                type="submit"
+                className="btn btn-primary"
+                style={{ width: '100%' }}
+                disabled={loading || !preview.hasVerifiedEmail}
+              >
+                {loading ? 'Đang gửi...' : 'Gửi email đặt lại mật khẩu'}
               </button>
               <button
                 type="button"
@@ -282,7 +267,7 @@ export default function ForgotPassword() {
           <>
             {message && <p style={{ color: '#16a34a', marginBottom: 12 }}>{message}</p>}
             <p className="text-sm text-muted">
-              Kiểm tra hộp thư (cả mục Spam/Quảng cáo). Sau khi bấm liên kết trong email, trang này sẽ chuyển sang đặt mật khẩu mới.
+              Kiểm tra hộp thư (cả mục Spam/Quảng cáo). Bấm liên kết trong email để đặt mật khẩu mới.
             </p>
           </>
         )}
